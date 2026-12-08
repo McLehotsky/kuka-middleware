@@ -4,6 +4,8 @@ date: 2026-12-08
 phase: 9
 backlog: ["1.1 UC1 – Zadať misiu", "[BE] Endpoint POST /api/missions + validácia vstupu", "[FE] Obrazovka Nová misia (mockup 6.2)", "[TEST] Unit testy zadania misie", "3.2 UC7 – Synchronizovať stav robotov", "[TEST] Unit testy synchronizácie robotov"]
 agents: [planner, backend-expert, frontend-expert, reviewer, main session]
+pr: 26
+pr_url: https://github.com/McLehotsky/kuka-middleware/pull/26
 ---
 
 # Node picker, MOVE missions and battery in percent
