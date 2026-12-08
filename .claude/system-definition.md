@@ -405,6 +405,7 @@ Questions, not decisions. Ask the user before implementing anything that depends
 | Q19 | ROLLER_MOVE needs a vendor `binCode` per step: add `binCode` to the contract or configure it? Until then the UI does not offer ROLLER_MOVE and the API rejects it with 400. | any |
 | Q21 | Lab KUKA FM accepts missions but leaves jobs in status 20 with no robot assigned (all robots idle, battery 1 %, mileage 0, 2026-12-08). Lab / FM issue for the teacher. | – |
 | Q22 | Mission detail steps and robot cards still show full node codes (`Labak-CHTN-27`); show map labels there too? | any |
+| Q23 | Every installation numbers missions from `M-yyyy-0001`, but all installations (CD, dev stacks, other teams) share one KUKA FM where `missionCode` must be unique: a dispatch can be rejected, `jobQuery` can sync another installation's job, `missionCancel` can cancel another team's mission. Proposed: a per-installation code prefix (e.g. `KukaFm:MissionCodePrefix`), changes the §7/§8 code format. Until decided, do not run several stacks against the FM at once. | 9 |
 
 ### Decided
 | # | Decision | Date |
