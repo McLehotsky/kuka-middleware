@@ -303,6 +303,31 @@ public class KukaClientTests
     }
 
     [Fact]
+    public async Task Submit_move_sends_wait_steps_without_container_action()
+    {
+        var handler = StubHandler.Json(Ok);
+        var mission = TestData.Mission(MissionStatus.Created);
+        mission.MissionType = "MOVE";
+        mission.Steps.Add(new MissionStep { Sequence = 2, NodeCode = "Labak-CHTN-27", Action = "Wait" });
+        mission.Steps.Add(new MissionStep { Sequence = 1, NodeCode = "Labak-CHTN-11", Action = "Wait" });
+
+        await Client(handler).SubmitMissionAsync(mission, Ct);
+
+        var body = Body(handler);
+        Assert.Equal("MOVE", body.GetProperty("missionType").GetString());
+        var data = body.GetProperty("missionData").EnumerateArray().ToList();
+        Assert.Equal([1, 2], data.Select(d => d.GetProperty("sequence").GetInt32()));
+        Assert.Equal(["Labak-CHTN-11", "Labak-CHTN-27"], data.Select(d => d.GetProperty("position").GetString()));
+        Assert.All(data, d =>
+        {
+            Assert.Equal("NODE_POINT", d.GetProperty("type").GetString());
+            Assert.Equal("AUTO", d.GetProperty("passStrategy").GetString());
+            Assert.Equal(3000, d.GetProperty("waitingMillis").GetInt32());
+            Assert.Null(d.TryGetProperty("actionType", out var a) ? a.GetString() : null);
+        });
+    }
+
+    [Fact]
     public async Task Submit_sends_the_chosen_robot()
     {
         var handler = StubHandler.Json(Ok);

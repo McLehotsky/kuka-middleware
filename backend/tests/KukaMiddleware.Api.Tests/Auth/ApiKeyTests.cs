@@ -42,6 +42,19 @@ public class ApiKeyTests
         Assert.Null(_current.Client);
     }
 
+    [Theory]
+    [InlineData("/api/nodes")]
+    [InlineData("/api/robots")]
+    public async Task Every_api_path_except_health_needs_a_key(string path)
+    {
+        var context = Context(path);
+        var middleware = new ApiKeyMiddleware(_ => throw new InvalidOperationException(), NullLogger<ApiKeyMiddleware>.Instance);
+
+        await middleware.InvokeAsync(context, _store, _current);
+
+        Assert.Equal(401, context.Response.StatusCode);
+    }
+
     [Fact]
     public async Task Inactive_key_is_401()
     {

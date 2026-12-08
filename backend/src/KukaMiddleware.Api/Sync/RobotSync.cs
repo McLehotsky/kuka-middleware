@@ -58,8 +58,8 @@ public sealed class RobotSync(IKukaClient kuka, ISyncStore store, TimeProvider t
             logger.LogInformation("Robot sync added or changed the status of {ChangedCount} robots", changed);
     }
 
-    // The vendor documents batteryLevel as percent, but the lab KUKA FM reports 1.0 for idle robots:
-    // values up to 1 are read as a fraction (system-definition §14 Phase 5 scope, battery scale).
+    // batteryLevel is percent (vendor docs; the lab KUKA FM UI shows 1 % for 1.0), clamped to 0-100
+    // (system-definition §14 Decided "Nodes, MOVE, battery").
     private static int? Percent(double? level) =>
-        level is { } value ? (int)Math.Round(Math.Clamp(value <= 1 ? value * 100 : value, 0, 100)) : null;
+        level is { } value ? (int)Math.Round(Math.Clamp(value, 0, 100)) : null;
 }

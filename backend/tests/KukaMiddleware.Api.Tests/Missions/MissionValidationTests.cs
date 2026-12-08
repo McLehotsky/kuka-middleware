@@ -21,11 +21,41 @@ public class MissionValidationTests
     public void Roller_move_is_rejected_until_bin_codes_are_decided() =>
         Assert.Contains("missionType", MissionValidation.Validate(Valid with { MissionType = "ROLLER_MOVE" }).Keys);
 
+    // MOVE (vendor "robot only moves") drives and waits: every step must be Wait (system-definition §8).
+    private static readonly CreateMissionRequest Move = Valid with { MissionType = "MOVE", Steps = [new("N-01", "Wait"), new("N-02", "Wait")] };
+
+    [Fact]
+    public void Move_with_only_wait_steps_is_valid() => Assert.Empty(MissionValidation.Validate(Move));
+
+    [Theory]
+    [InlineData("Load")]
+    [InlineData("Unload")]
+    public void Move_with_a_container_action_is_invalid_with_step_index_key(string action)
+    {
+        var errors = MissionValidation.Validate(Move with { Steps = [new("N-01", "Wait"), new("N-02", action)] });
+
+        Assert.Equal(["steps[1].action"], errors.Keys);
+    }
+
+    [Fact]
+    public void Move_reports_every_non_wait_step()
+    {
+        var errors = MissionValidation.Validate(Move with { Steps = [new("N-01", "Load"), new("N-02", "Wait"), new("N-03", "Unload")] });
+
+        Assert.Equal(["steps[0].action", "steps[2].action"], errors.Keys.Order());
+    }
+
+    [Fact]
+    public void Rack_move_still_accepts_wait_only_steps() =>
+        Assert.Empty(MissionValidation.Validate(Move with { MissionType = "RACK_MOVE" }));
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("FLY")]
     [InlineData("rack_move")]
+    [InlineData("move")]
+    [InlineData("Move")]
     public void Missing_or_unknown_mission_type_is_invalid(string? missionType) =>
         Assert.Contains("missionType", MissionValidation.Validate(Valid with { MissionType = missionType }).Keys);
 

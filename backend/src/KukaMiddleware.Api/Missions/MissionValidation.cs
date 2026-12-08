@@ -4,7 +4,7 @@ namespace KukaMiddleware.Api.Missions;
 // steps are indexed from 0. Robot existence needs the database and is checked by MissionService.
 public static class MissionValidation
 {
-    private static readonly string[] MissionTypes = ["RACK_MOVE", "ROLLER_MOVE"];
+    private static readonly string[] MissionTypes = ["RACK_MOVE", "ROLLER_MOVE", "MOVE"];
     private static readonly string[] Actions = ["Load", "Unload", "Wait"];
 
     public static Dictionary<string, string[]> Validate(CreateMissionRequest request)
@@ -44,6 +44,9 @@ public static class MissionValidation
 
             if (!Actions.Contains(step.Action))
                 errors[$"steps[{i}].action"] = [$"Must be one of: {string.Join(", ", Actions)}."];
+            else if (request.MissionType == "MOVE" && step.Action != "Wait")
+                // MOVE only drives and waits (vendor "robot only moves", system-definition §8).
+                errors[$"steps[{i}].action"] = ["A MOVE mission allows only Wait steps."];
         }
 
         return errors;
