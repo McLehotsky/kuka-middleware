@@ -20,8 +20,8 @@ public sealed record KukaFmOptions
     public int WaitMillis { get; set; }
 
     /// <summary>Map and floor parts of the node codes offered by <c>GET /api/nodes</c>.</summary>
-    public string MapCode { get; set; } = "Labak";
-    public string FloorNumber { get; set; } = "CHTN";
+    public string MapCode { get; set; } = "";
+    public string FloorNumber { get; set; } = "";
 
     /// <summary>Map labels offered by <c>GET /api/nodes</c>, in display order; empty = no nodes offered.</summary>
     public List<string> NodeLabels { get; set; } = [];

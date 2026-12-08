@@ -54,14 +54,4 @@ public class KukaFmOptionsTests
 
     [Fact]
     public void Node_code_is_map_floor_and_label() => Assert.Equal("Labak-CHTN-27", Valid.NodeCode("27"));
-
-    [Fact]
-    public void Defaults_are_the_lab_map_and_floor()
-    {
-        var options = new KukaFmOptions();
-
-        Assert.Equal("Labak", options.MapCode);
-        Assert.Equal("CHTN", options.FloorNumber);
-        Assert.Empty(options.NodeLabels);
-    }
 }
