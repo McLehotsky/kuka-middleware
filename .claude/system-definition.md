@@ -260,7 +260,7 @@ Schema is created by EF Core migrations applied on API startup.
 | `mission_status_history` | `previous_status`, `message` | `previous_status` 32, `status` 32, `source` 32, `message` 1000 | `source` enum `Api`, `Sync` |
 | `audit_log` | `mission_id`, `http_status`, `details`, `correlation_id` | `action` 32, `correlation_id` 64 | `action` enum `DispatchMission`, `CancelMission`; `details` `jsonb` |
 
-`mission_type` is stored as string, values `RACK_MOVE`, `ROLLER_MOVE` validated by the API (Q9).
+`mission_type` is stored as string, values `RACK_MOVE`, `ROLLER_MOVE`, `MOVE` validated by the API (Q9; `MOVE` added 2026-12-08).
 
 **Delete behaviour:**
 - `mission` → `mission_step`, `mission_status_history`: **Cascade**.
@@ -281,12 +281,13 @@ Base path `/api`, JSON (camelCase), errors as RFC 7807 ProblemDetails, every end
 | GET | `/api/missions/{id}` | Mission detail (UC4) | 200, 401, 404 |
 | GET | `/api/missions/{id}/history` | Status history, ordered by time (UC4) | 200, 401, 404 |
 | GET | `/api/robots` | Robots with state (UC6) | 200, 401 |
+| GET | `/api/nodes` | Map nodes for the New mission form, in configuration order (UC1) | 200, 401 |
 | GET | `/api/health` | Liveness / smoke check after deploy | 200 |
 
 ### Mission DTOs (phase 6)
 
 - **Request `CreateMissionRequest`:**
-  - `missionType`: `RACK_MOVE` | `ROLLER_MOVE`.
+  - `missionType`: `RACK_MOVE` | `ROLLER_MOVE` | `MOVE`. `MOVE` (vendor "robot only moves") requires every step action to be `Wait`; otherwise 400 on `steps[i].action`.
   - `priority?`: 1–3, default 2.
   - `robotId?`: must exist.
   - `externalRef?`: ≤100 characters.
@@ -296,6 +297,7 @@ Base path `/api`, JSON (camelCase), errors as RFC 7807 ProblemDetails, every end
 - **Create response:** 201 `{ id, missionCode }` + `Location: /api/missions/{id}`.
 - **`MissionSummary`** (list and cancel response): `id, missionCode, externalRef, missionType, priority, status, robotName, createdAt, lastSyncedAt`.
 - **`MissionDetail`:** `MissionSummary` + `submittedAt, finishedAt, errorMessage, createdBy, steps[{ sequence, nodeCode, action }]`.
+- **`NodeOption`** (`GET /api/nodes`): `code` (full KUKA node code, `{MapCode}-{FloorNumber}-{label}`, e.g. `Labak-CHTN-27`), `label` (map label, e.g. `27`). Read from configuration only (no KUKA call, no database, no audit). The API does not reject step node codes outside this list.
 - **`MissionHistoryEntry`:** `previousStatus, status, source, message, changedAt`, ordered by `changedAt` ascending.
 - The list is ordered by `createdAt` descending; an invalid `state` → 400. Cancel → 200 + `MissionSummary`.
 - Enums are strings in JSON. Missing optional values are `null`.
@@ -350,6 +352,9 @@ All KUKA FM parameters (base URL, credentials, timeouts, mission defaults), sync
 | `KukaFm:CancelMode` | `FORCE` | FORCE / NORMAL / REDIRECT_END / REDIRECT_START |
 | `KukaFm:TimeoutSeconds` | 10 | 1–300 |
 | `KukaFm:WaitMillis` | 5000 | `waitingMillis` of Wait steps |
+| `KukaFm:MapCode` | `Labak` | map part of node codes; required when `NodeLabels` is not empty |
+| `KukaFm:FloorNumber` | `CHTN` | floor part of node codes; required when `NodeLabels` is not empty |
+| `KukaFm:NodeLabels` | Labak map labels (2026-12-08) | node labels offered by `GET /api/nodes`; unique, not blank, built code ≤ 64 characters; empty list = no nodes offered |
 | `Sync:RobotIntervalSeconds` / `Sync:MissionIntervalSeconds` | 5 / 5 | > 0 |
 | `KUKA_FM_IP` (compose `extra_hosts`) | 147.175.126.137 | containers do not read the Windows hosts file |
 
@@ -398,10 +403,14 @@ Questions, not decisions. Ask the user before implementing anything that depends
 | Q14 | Mobile nav drawer visibly slides out when the viewport crosses 768 px (transition runs on the breakpoint change, since phase 6). Suppress the transition on media change? | 9 |
 | Q15 | `.impeccable/design.json` is older than `DESIGN.md` (phase 7 added `dark-offline-surface`). Re-sync with `impeccable document`? | any |
 | Q19 | ROLLER_MOVE needs a vendor `binCode` per step: add `binCode` to the contract or configure it? Until then the UI does not offer ROLLER_MOVE and the API rejects it with 400. | any |
+| Q21 | Lab KUKA FM accepts missions but leaves jobs in status 20 with no robot assigned (all robots idle, battery 1 %, mileage 0, 2026-12-08). Lab / FM issue for the teacher. | – |
+| Q22 | Mission detail steps and robot cards still show full node codes (`Labak-CHTN-27`); show map labels there too? | any |
+| Q23 | Every installation numbers missions from `M-yyyy-0001`, but all installations (CD, dev stacks, other teams) share one KUKA FM where `missionCode` must be unique: a dispatch can be rejected, `jobQuery` can sync another installation's job, `missionCancel` can cancel another team's mission. Proposed: a per-installation code prefix (e.g. `KukaFm:MissionCodePrefix`), changes the §7/§8 code format. Until decided, do not run several stacks against the FM at once. | 9 |
 
 ### Decided
 | # | Decision | Date |
 |---|---|---|
+| Nodes, MOVE, battery | Node picker: node labels come from configuration (`KukaFm:MapCode`, `KukaFm:FloorNumber`, `KukaFm:NodeLabels`) through `GET /api/nodes`, because KUKA FM has no API listing all map nodes; the UI shows the label and sends the full code. New mission type `MOVE` (vendor §7.1.1.5) for missions that only drive and wait (all steps `Wait`); RACK_MOVE needs the rack on its first node (vendor semantics, enforced by the lab FM since 2026-12-08) – the UI hints this, the API does not call `containerQuery`. Battery `batteryLevel` is percent (lab FM shows 1 % for `1.0`), clamped 0–100. | 2026-12-08 |
 | Q16, Q19 (UI), Q20 | UI only, API contract unchanged: a 502 with ProblemDetails shows its `detail` and, for a failed dispatch, links the `Failed` mission via `missionId`; a 502/503/504 without a ProblemDetails body (nginx page) shows "API unavailable"; nginx unchanged. The New mission form offers only RACK_MOVE (`binCode` stays open as Q19). | 2026-11-27 |
 | Q7 | CI and CD on the self-hosted Windows agent; automatic CD after CI on main; GitHub ruleset on `main` requires a PR and the `kuka-middleware-ci` check (verified 2026-11-26). | 2026-11-26 |
 | Q1, Q3, Q11 | Phase 5 decisions, see "Phase 5 scope" below. | 2026-11-26 |
@@ -453,7 +462,7 @@ Phase 7 (UC6) is built **before** phase 5: there are no KUKA FM credentials yet,
 - ROLLER_MOVE is still offered by the New mission form but rejected with 400 (open item Q19). *(Since 2026-11-27 the form offers only RACK_MOVE.)*
 - **Live check 2026-11-26 (VPN, no token):** robot sync inserted 3 robots; mission M-2026-0039 (robot 1, 2 Wait steps at its node) went Created → Submitted → InProgress (job 20) → Cancelling → Cancelled (job 31); a 1-step mission was rejected by KUKA ("missionData length is less than 2") → Failed + 502 → minimum 2 steps. KUKA FM accepts all four calls without a token, so the token is optional everywhere.
 - **Live check 2026-11-27 (VPN, with token from CD):** the deployed api has the 64-character token; robot and mission sync and M-2026-0042 (dispatch → InProgress → cancel → Cancelled) work with it. The lab KUKA FM answers `robotQuery` with 200 without a token, with a wrong token and with the right one, so a 401 cannot be provoked live; the 401 path is covered by unit tests.
-- Review decisions: a cancel that hits a concurrency conflict caused only by a sync write is re-applied once (409 only if the status really changed); a dispatch whose second save loses to a cancel returns 201; Offline robots keep their last battery and node; battery values ≤ 1 are read as a fraction (vendor example `1`), larger ones as percent, clamped 0–100.
+- Review decisions: a cancel that hits a concurrency conflict caused only by a sync write is re-applied once (409 only if the status really changed); a dispatch whose second save loses to a cancel returns 201; Offline robots keep their last battery and node; battery values ≤ 1 are read as a fraction (vendor example `1`), larger ones as percent, clamped 0–100. *(Superseded 2026-12-08: battery is always percent; see Decided.)*
 - Accepted edge case: if KUKA rejects a dispatch while a cancel wins the save race, the mission stays `Cancelling` without a KUKA job and sync warns every cycle (same as a legacy mission); close it manually if it ever happens.
 - Legacy missions from before phase 5 that KUKA never knew (M-2026-0005, Cancelling) were closed manually as `Cancelled` in the local database (2026-11-26).
 - Header KUKA FM / sync chip (Q-J) deferred to phase 9; no frontend change in phase 5.

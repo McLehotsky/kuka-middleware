@@ -50,7 +50,7 @@ public sealed class KukaClient : IKukaClient
     public async Task<KukaResult<IReadOnlyList<KukaRobot>>> QueryRobotsAsync(CancellationToken ct) =>
         OrEmpty(await SendAsync<IReadOnlyList<KukaRobot>>("robotQuery", new { }, ct));
 
-    // Mapping decided in system-definition §14 Phase 5 scope (RACK_MOVE only).
+    // Mapping decided in system-definition §14 Phase 5 scope; MOVE has only Wait steps (§8).
     private MissionDataItem ToMissionData(MissionStep step) => step.Action switch
     {
         "Load" => new(step.Sequence, step.NodeCode, "NODE_POINT", "UP_CONTAINER", "AUTO", 0),

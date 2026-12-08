@@ -147,7 +147,7 @@ public class RobotSyncTests
     [Fact]
     public async Task New_robot_is_inserted()
     {
-        KukaReturns(new KukaRobot("1", 3, 0.75, "Labak-CHTN-15"));
+        KukaReturns(new KukaRobot("1", 3, 75.0, "Labak-CHTN-15"));
 
         await Run();
 
@@ -165,7 +165,7 @@ public class RobotSyncTests
     public async Task Existing_robot_is_updated_not_inserted()
     {
         var robot = Existing("1", RobotStatus.Available);
-        KukaReturns(new KukaRobot("1", 4, 0.4, "N-9"));
+        KukaReturns(new KukaRobot("1", 4, 40.0, "N-9"));
 
         await Run();
 
@@ -225,12 +225,13 @@ public class RobotSyncTests
         Assert.Null(Assert.Single(_added).LastSeenAt);
     }
 
+    // batteryLevel is always percent (the lab FM UI shows 1 % for 1.0), clamped to 0-100 (system-definition §14 Decided).
     [Theory]
-    [InlineData(1.0, 100)]
-    [InlineData(0.5, 50)]
+    [InlineData(1.0, 1)]
+    [InlineData(0.4, 0)]
     [InlineData(0.0, 0)]
-    [InlineData(0.456, 46)]
-    [InlineData(87.0, 87)]
+    [InlineData(75.0, 75)]
+    [InlineData(99.6, 100)]
     [InlineData(100.0, 100)]
     [InlineData(150.0, 100)]
     [InlineData(-1.0, 0)]

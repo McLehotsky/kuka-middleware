@@ -332,7 +332,7 @@ Kardinality v diagrame vyjadrujú väzby v PostgreSQL. Pri vytvorení misie apli
 | 2, 7 | `Offline` |
 | neznámy kód | varovanie v logu, riadok sa nemení |
 
-- **Batéria:** hodnota ≤ 1 sa číta ako podiel (napr. `1.0` = 100 %), väčšia ako percentá; výsledok sa oreže na 0–100. Mierku treba ešte overiť na robotovi, ktorý nie je nabitý (sekcia 9.9).
+- **Batéria:** `batteryLevel` z KUKA FM je v percentách (overené 8. 12. 2026: KUKA FM ukazuje 1 % pre hodnotu `1.0`); výsledok sa oreže na 0–100.
 - `Name` robota ostáva prázdne (KUKA FM ho neposiela), `LastSeenAt` sa nastaví len vtedy, keď robot nie je `Offline`.
 
   
@@ -386,7 +386,7 @@ Enum hodnoty (`Status`, `Role`, `Action`, …) sa v EF Core ukladajú ako `strin
 
 ![6.2-nova-misia.svg](/.attachments/6.2-nova-misia-2fe6cb11-6aa2-4762-bab3-dec1ec068e34.svg)
 
-> **Realizácia (UC1):** formulár s typom misie, prioritou 1–3 (predvolene 2), voliteľným externým kódom a krokmi. Formulár začína s **2 krokmi** a menej ako 2 kroky nedovolí (KUKA FM menej neprijme); poradie krokov sa mení tlačidlami posunu hore / dole. Výber robota ponúka „Automatic (KUKA FM decides)“ a roboty s ich stavom, Offline roboty sú neaktívne. Chyby validácie sa zobrazia pri príslušnom poli. Formulár ponúka len `RACK_MOVE`; `ROLLER_MOVE` je skrytý, kým sa nerozhodne o `binCode` (API ho naďalej odmieta s 400). Ak KUKA FM misiu odmietne (502), panel chyby ukáže dôvod z KUKA FM a odkaz „Open the failed mission“ na detail misie v stave `Failed`.
+> **Realizácia (UC1):** formulár s typom misie, prioritou 1–3 (predvolene 2), voliteľným externým kódom a krokmi. Formulár začína s **2 krokmi** a menej ako 2 kroky nedovolí (KUKA FM menej neprijme); poradie krokov sa mení tlačidlami posunu hore / dole. Výber robota ponúka „Automatic (KUKA FM decides)“ a roboty s ich stavom, Offline roboty sú neaktívne. Chyby validácie sa zobrazia pri príslušnom poli. Typ misie je predvolene `MOVE` (robot len prejde na uzly a počká, ponúka sa len akcia `Wait`), druhá možnosť je `RACK_MOVE` s nápovedou, že krok 1 musí byť uzol s regálom a akciou `Load`. Uzol sa vyberá zo zoznamu (`GET /api/nodes`): zobrazuje sa číslo z mapy (napr. `27`), odosiela sa celý kód (`Labak-CHTN-27`); pri chybe načítania sa zobrazí hlásenie a tlačidlo Retry. `ROLLER_MOVE` je skrytý, kým sa nerozhodne o `binCode` (API ho naďalej odmieta s 400). Ak KUKA FM misiu odmietne (502), panel chyby ukáže dôvod z KUKA FM a odkaz „Open the failed mission“ na detail misie v stave `Failed`.
 
 ### 6.3 Detail misie
 
@@ -515,7 +515,7 @@ Všetky volania idú cez **jedného typovaného klienta** (`IKukaClient`) podľa
 | Query robotov | `POST /interfaces/api/amr/robotQuery` | UC7 – synchronizácia robotov |
 
 - **Autorizácia:** podľa plnej príručky KUKA.AMR Fleet 2.15, kap. 4.7 sa access token generuje ručne vo webovom UI KUKA FM (Interface Platform → Authentication, str. 135–136). Pri účte s priradeným tokenom sa token zobrazí po overení hesla. Príručka neuvádza API na jeho vydanie ani obnovu. Voliteľný token z konfigurácie `KukaFm:AccessToken` sa posiela ako `Authorization: <token>` **bez schémy** (bez `Bearer`). 401 sa zaloguje ako chyba autentifikácie a volanie zlyhá bez opakovania; operátor overí token v UI KUKA FM a skontroluje hodnotu v konfigurácii. Token sa nikdy neloguje.
-- **Mapovanie misie:** typ `RACK_MOVE` – krok `Load` → `UP_CONTAINER`, `Unload` → `DOWN_CONTAINER`, `Wait` → krok bez akcie s kontajnerom, `passStrategy` AUTO a `waitingMillis` 5000 (`KukaFm:WaitMillis`); typ kroku `NODE_POINT`; priorita 1–3 sa posiela bez zmeny. Typ `ROLLER_MOVE` vyžaduje `binCode` pre každý krok, ktorý API nemá, preto ho API odmieta s 400 (Q19).
+- **Mapovanie misie:** typ `RACK_MOVE` – krok `Load` → `UP_CONTAINER`, `Unload` → `DOWN_CONTAINER`, `Wait` → krok bez akcie s kontajnerom, `passStrategy` AUTO a `waitingMillis` 5000 (`KukaFm:WaitMillis`); typ kroku `NODE_POINT`; priorita 1–3 sa posiela bez zmeny. Typ `MOVE` (robot len prejde) má rovnaké kroky bez akcie s kontajnerom, API pri ňom povolí len kroky `Wait`. Pri `RACK_MOVE` musí na prvom uzle stáť regál (podľa dokumentácie KUKA FM, kap. 7.1.1.1; laboratórne KUKA FM to vynucuje od 8. 12. 2026, inak „no container in start node“). Kód uzla je `{mapa}-{poschodie}-{číslo}`, napr. `Labak-CHTN-27`; KUKA FM nemá API so zoznamom všetkých uzlov mapy, preto je zoznam v konfigurácii `KukaFm:MapCode`, `KukaFm:FloorNumber` a `KukaFm:NodeLabels` (mapa Labak: 11–15, 20–30, 32, 33, 36, 37). Typ `ROLLER_MOVE` vyžaduje `binCode` pre každý krok, ktorý API nemá, preto ho API odmieta s 400 (Q19).
 - **Kódy:** `missionCode` pre KUKA FM = náš `MissionCode` vo formáte `M-yyyy-NNNN` (číslo z PostgreSQL sekvencie); `requestId` je nový 32-znakový hex GUID pre každé volanie; `orgId` je `UNIVERSAL` a režim zrušenia `cancelMode` je `FORCE` (oboje z konfigurácie).
 - **Synchronizácia:** obe synchronizácie (roboty aj aktívne misie) bežia hneď pri štarte API a potom každých 5 s (`Sync:RobotIntervalSeconds`, `Sync:MissionIntervalSeconds`). Zadanie misie nečaká na prvú synchronizáciu. Mapovanie stavov je v sekcii 5.
 - **Logovanie:** úspešné volania na úrovni Debug, neúspešné ako Warning / Error.
@@ -532,6 +532,7 @@ Všetky volania idú cez **jedného typovaného klienta** (`IKukaClient`) podľa
   - nasadené `.env.prod` aj kontajner `api` majú token (64 znakov), synchronizácia robotov a misií beží bez varovaní;
   - misia **M-2026-0042** (robot 1, 6 krokov `Wait`) prešla s tokenom `Created` → `Submitted` → `InProgress` (job 20) → `Cancelling` (200) → `Cancelled` (job 31) – všetky štyri volania KUKA FM prešli;
   - priame volanie `robotQuery` bez tokenu, so zlým tokenom aj so správnym tokenom vrátilo 200: laboratórne KUKA FM token nevyžaduje ani neoveruje, preto odpoveď 401 nemožno vyvolať naživo; jej spracovanie (zalogovanie chyby autentifikácie, volanie zlyhá bez opakovania) pokrývajú unit testy klienta KUKA FM.
+- **Živý test 8. 12. 2026** (testovací stack, 7 robotov, všetky s batériou 1 %): misiu `MOVE` (robot 4, uzly 36 → 28) aj `RACK_MOVE` s krokom `Load` na uzle 15 (regál `STU_Rack2`) a `Unload` na 25 KUKA FM prijala, ale nepridelila im robota (Q21); `RACK_MOVE` z uzla 27 bez regálu odmietla (kód 100010). Middleware stavy zapísal a zrušenie prebehlo.
 
   
 
@@ -549,9 +550,10 @@ Základná cesta `/api`, JSON (camelCase), chyby ako RFC 7807 ProblemDetails. Ka
 | GET | `/api/missions/{id}` | Detail misie s krokmi (UC4) | 200, 401, 404 |
 | GET | `/api/missions/{id}/history` | História stavov zoradená podľa času (UC4) | 200, 401, 404 |
 | GET | `/api/robots` | Roboty so stavom a aktuálnou misiou (UC6) | 200, 401 |
+| GET | `/api/nodes` | Uzly mapy pre formulár Nová misia, `[{ code, label }]` z konfigurácie (UC1) | 200, 401 |
 | GET | `/api/health` | Kontrola dostupnosti po nasadení | 200 |
 
-- Vstup `POST /api/missions`: `missionType` (`RACK_MOVE` \| `ROLLER_MOVE`), `priority` 1–3 (predvolene 2), voliteľne `robotId` (musí existovať) a `externalRef` (≤ 100 znakov), `steps[]` aspoň 2 s `nodeCode` (1–64 znakov) a `action` (`Load` \| `Unload` \| `Wait`).
+- Vstup `POST /api/missions`: `missionType` (`RACK_MOVE` \| `ROLLER_MOVE` \| `MOVE`; pri `MOVE` len kroky `Wait`), `priority` 1–3 (predvolene 2), voliteľne `robotId` (musí existovať) a `externalRef` (≤ 100 znakov), `steps[]` aspoň 2 s `nodeCode` (1–64 znakov) a `action` (`Load` \| `Unload` \| `Wait`).
 - Filter `active` vráti všetky nekoncové misie (aj `Created`), `finished` koncové.
 
   
@@ -636,7 +638,7 @@ Stav k 26. 11. 2026: **322 backend** a **97 frontend** unit testov, všetky úsp
 | 1.4 UC4 – História stavov misie | splnené | detail a história zoradená podľa času, 404, obrazovka s časovou osou, testy | – |
 | 2.1 UC6 – Zoznam robotov | splnené | `GET /api/robots` z vlastnej DB s aktuálnou misiou, obrazovka (dlaždice, hľadanie, filter, karty / tabuľka), obnova každých 5 s, testy | – |
 | 3.1 Prístup ku KUKA FM API s access tokenom | splnené | jeden typovaný klient pre 4 volania, token z konfigurácie v hlavičke `Authorization` pri každom volaní (podľa plnej príručky KUKA.AMR Fleet 2.15, kap. 4.7), 401 sa zaloguje ako chyba autentifikácie a volanie zlyhá, logovanie volaní bez tokenu; naživo overené s tokenom z CD (27. 11.), KUKA FM v laboratóriu token neoveruje | kritériá cache a obnovy tokenu pri 401 nie sú uplatniteľné: token sa podľa kap. 4.7 generuje ručne vo webovom UI KUKA FM, API na vydanie ani obnovu neexistuje |
-| 3.2 UC7 – Synchronizovať stav robotov | splnené | synchronizácia pri štarte a každých 5 s, mapovanie stavov 1–7, vloženie / aktualizácia, `LastSeenAt`, chyba nemení dáta; naživo 3 roboty | mierku batérie overiť na robotovi, ktorý nie je nabitý |
+| 3.2 UC7 – Synchronizovať stav robotov | splnené | synchronizácia pri štarte a každých 5 s, mapovanie stavov 1–7, vloženie / aktualizácia, `LastSeenAt`, chyba nemení dáta; naživo 3 roboty; batéria v percentách overená 8. 12. 2026 (1 % ako v KUKA FM) | – |
 | 3.3 UC5 – Synchronizovať stav misií | splnené | aktívne misie každých 5 s cez `jobQuery`, mapovanie stavov, história, `FinishedAt`, `LastSyncedAt`, jedno uloženie za cyklus, opakovanie v ďalšom cykle; naživo `InProgress`, `Completed` a `Cancelled` | – |
 | 4.1 Kontajnerizácia a databáza | splnené | `docker compose up` spustí web, api, postgres (a seq), schéma z EF Core migrácie pri štarte, dáta prežijú reštart | – |
 | 4.2 Zabezpečenie API a logovanie | splnené | API kľúč + 401, len hashe kľúčov, štruktúrované JSON logy na stdout aj do Seq, `AuditLog` pre každé zadanie a zrušenie | – |
@@ -657,5 +659,7 @@ Stav k 26. 11. 2026: **322 backend** a **97 frontend** unit testov, všetky úsp
 | Q14 | Mobilná navigácia sa pri prechode cez 768 px viditeľne vysunie – potlačiť prechod pri zmene šírky? |
 | Q15 | `.impeccable/design.json` je starší ako `DESIGN.md` – zosynchronizovať. |
 | Q19 | `ROLLER_MOVE` vyžaduje `binCode` KUKA FM pre každý krok – doplniť do kontraktu alebo konfigurovať? Dovtedy ho UI neponúka a API ho odmieta s 400. |
-| – | Mierka batérie (podiel vs. percentá) – overiť na robotovi, ktorý nie je plne nabitý. |
+| Q21 | Laboratórne KUKA FM misie prijme, ale nepridelí im robota (job ostáva v stave 20 alebo ho zruší, `robotId` prázdny); všetky roboty majú batériu 1 % a najazdené 0 m (8. 12. 2026) – otázka pre učiteľa. |
+| Q22 | Detail misie a karty robotov zatiaľ ukazujú celý kód uzla (`Labak-CHTN-27`), nie číslo z mapy. |
+| Q23 | Každá inštalácia čísluje misie od `M-yyyy-0001`, ale všetky používajú jedno KUKA FM, kde musí byť kód misie jedinečný; kolízia môže spôsobiť odmietnutie, synchronizáciu cudzieho jobu alebo zrušenie cudzej misie. Navrhnuté riešenie: vlastná predpona kódu pre každú inštaláciu. |
 | – | Stav KUKA FM a čas synchronizácie v hlavičke UI (Q-J) sú odložené. |

@@ -38,7 +38,8 @@ builder.Services.AddScoped<IRobotService, RobotService>();
 builder.Services.AddOptions<KukaFmOptions>()
     .Bind(builder.Configuration.GetSection(KukaFmOptions.Section))
     .Validate(o => o.IsValid(), "KukaFm needs an absolute http(s) BaseUrl, an OrgId, a known CancelMode, " +
-        "TimeoutSeconds 1-300 and WaitMillis >= 0.")
+        "TimeoutSeconds 1-300, WaitMillis >= 0 and, when NodeLabels is set, a MapCode, a FloorNumber and " +
+        "unique, non-blank NodeLabels whose node codes have at most 64 characters.")
     .ValidateOnStart();
 builder.Services.AddSingleton<IKukaTokenProvider, StaticKukaTokenProvider>();
 builder.Services.AddHttpClient<IKukaClient, KukaClient>();
@@ -73,6 +74,7 @@ app.UseMiddleware<ApiKeyMiddleware>();
 app.MapHealthChecks("/api/health");
 app.MapMissionEndpoints();
 app.MapRobotEndpoints();
+app.MapNodeEndpoints();
 
 app.Run();
 

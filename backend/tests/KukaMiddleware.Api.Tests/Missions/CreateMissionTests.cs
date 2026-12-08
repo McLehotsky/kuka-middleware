@@ -69,6 +69,17 @@ public class CreateMissionTests
     }
 
     [Fact]
+    public async Task Move_with_a_load_step_is_rejected_and_does_not_call_kuka()
+    {
+        var result = await Create(Request with { MissionType = "MOVE", Steps = [new("N-01", "Load"), new("N-02", "Wait")] });
+
+        var invalid = Assert.IsType<CreateMissionResult.Invalid>(result);
+        Assert.Contains("steps[0].action", invalid.Errors.Keys);
+        _store.DidNotReceive().Add(Arg.Any<Mission>());
+        await _kuka.DidNotReceiveWithAnyArgs().SubmitMissionAsync(Arg.Any<Mission>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Unknown_robot_is_a_validation_error()
     {
         var invalid = Assert.IsType<CreateMissionResult.Invalid>(await Create(Request with { RobotId = 7 }));

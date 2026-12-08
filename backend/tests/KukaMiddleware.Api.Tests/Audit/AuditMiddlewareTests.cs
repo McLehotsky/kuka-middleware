@@ -103,6 +103,7 @@ public class AuditMiddlewareTests
     [Theory]
     [InlineData("GET", "/api/missions")]
     [InlineData("GET", "/api/robots")]
+    [InlineData("GET", "/api/nodes")]
     [InlineData("GET", "/api/health")]
     [InlineData("POST", "/api/unknown")]
     public async Task Non_operation_requests_are_not_audited(string method, string path)

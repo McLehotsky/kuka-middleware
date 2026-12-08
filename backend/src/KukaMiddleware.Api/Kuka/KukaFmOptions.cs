@@ -19,10 +19,26 @@ public sealed record KukaFmOptions
     /// <summary><c>waitingMillis</c> of a <c>Wait</c> step.</summary>
     public int WaitMillis { get; set; }
 
+    /// <summary>Map and floor parts of the node codes offered by <c>GET /api/nodes</c>.</summary>
+    public string MapCode { get; set; } = "";
+    public string FloorNumber { get; set; } = "";
+
+    /// <summary>Map labels offered by <c>GET /api/nodes</c>, in display order; empty = no nodes offered.</summary>
+    public List<string> NodeLabels { get; set; } = [];
+
+    public string NodeCode(string label) => $"{MapCode}-{FloorNumber}-{label}";
+
     public bool IsValid() =>
         Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
         !string.IsNullOrWhiteSpace(OrgId) &&
         CancelModes.Contains(CancelMode) &&
         TimeoutSeconds is > 0 and <= 300 &&
-        WaitMillis >= 0;
+        WaitMillis >= 0 &&
+        NodesAreValid();
+
+    private bool NodesAreValid() =>
+        NodeLabels.Count == 0 ||
+        (!string.IsNullOrWhiteSpace(MapCode) && !string.IsNullOrWhiteSpace(FloorNumber) &&
+         NodeLabels.All(label => !string.IsNullOrWhiteSpace(label) && NodeCode(label).Length <= 64) &&
+         NodeLabels.Distinct().Count() == NodeLabels.Count);
 }
