@@ -71,6 +71,18 @@ async function loadNodes() {
   }
 }
 
+// Retry removes its own button: keep focus on the status line, then move it to the first node.
+async function retryNodes() {
+  const loading = loadNodes()
+  await nextTick()
+  document.getElementById('nodes-status')?.focus()
+  await loading
+  await nextTick()
+  const first = draft.steps[0]
+  if (nodesUsable.value && first) document.getElementById(`step-${first.key}-nodeCode`)?.focus()
+  else document.getElementById('nodes-status')?.focus()
+}
+
 onMounted(loadNodes)
 onUnmounted(() => nodesAbort?.abort())
 
@@ -116,7 +128,9 @@ function describedBy(key: string, extra?: string): string | undefined {
 }
 
 function focusField(key: string) {
-  document.getElementById(fieldId(key))?.focus()
+  // A disabled node select cannot take focus; the status line says why it is disabled.
+  const unusableNode = key.endsWith('.nodeCode') && !nodesUsable.value
+  document.getElementById(unusableNode ? 'nodes-status' : fieldId(key))?.focus()
 }
 
 // ---- Steps -------------------------------------------------------------
@@ -398,6 +412,7 @@ function discard() {
               class="nodes-status"
               :class="{ 'nodes-status--error': nodesState === 'error' }"
               role="status"
+              tabindex="-1"
             >
               <template v-if="nodesState === 'loading'">
                 Loading nodes…
@@ -407,7 +422,7 @@ function discard() {
                 <button
                   type="button"
                   class="btn btn--small"
-                  @click="loadNodes"
+                  @click="retryNodes"
                 >
                   Retry
                 </button>
@@ -713,6 +728,16 @@ function discard() {
   margin-bottom: var(--space-md);
   font: var(--text-hint);
   color: var(--color-text-muted);
+}
+
+.nodes-status:focus {
+  outline: none;
+}
+
+.nodes-status:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
 }
 
 .nodes-status--error {

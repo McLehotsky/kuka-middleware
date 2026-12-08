@@ -19,7 +19,6 @@ export function actionsFor(type: MissionType | ''): readonly StepAction[] {
 }
 
 export const EXTERNAL_REF_MAX = 100
-export const NODE_CODE_MAX = 64
 
 export const PRIORITIES: readonly { value: number; label: string }[] = [
   { value: 1, label: '1 – high' },
@@ -97,10 +96,7 @@ export function validateDraft(draft: MissionDraft): FieldErrors {
     errors.steps = 'Add at least two steps.'
   }
   draft.steps.forEach((step, i) => {
-    const node = step.nodeCode.trim()
-    if (!node) errors[stepFieldKey(i, 'nodeCode')] = 'Choose a node.'
-    else if (node.length > NODE_CODE_MAX)
-      errors[stepFieldKey(i, 'nodeCode')] = `Node can be at most ${NODE_CODE_MAX} characters.`
+    if (!step.nodeCode.trim()) errors[stepFieldKey(i, 'nodeCode')] = 'Choose a node.'
     if (!(STEP_ACTIONS as readonly string[]).includes(step.action)) {
       errors[stepFieldKey(i, 'action')] = 'Choose an action.'
     } else if (draft.missionType === 'MOVE' && step.action !== 'Wait') {

@@ -115,18 +115,6 @@ describe('validateDraft', () => {
     })
   })
 
-  it('accepts a node code of exactly 64 characters', () => {
-    const draft = validDraft()
-    draft.steps[0]!.nodeCode = 'N'.repeat(64)
-    expect(validateDraft(draft)).toEqual({})
-  })
-
-  it('rejects a node code of 65 characters', () => {
-    const draft = validDraft()
-    draft.steps[0]!.nodeCode = 'N'.repeat(65)
-    expect(Object.keys(validateDraft(draft))).toEqual(['steps[0].nodeCode'])
-  })
-
   it('accepts an external reference of exactly 100 characters', () => {
     const draft = validDraft()
     draft.externalRef = 'E'.repeat(100)
