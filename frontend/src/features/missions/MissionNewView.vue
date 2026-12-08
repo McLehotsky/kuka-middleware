@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { problemOf } from '../../api/http'
 import { createMission } from '../../api/missions'
+import { listNodes } from '../../api/nodes'
 import { listRobots } from '../../api/robots'
-import { STEP_ACTIONS } from '../../api/types'
+import type { NodeOption } from '../../api/types'
 import AppIcon from '../../components/AppIcon.vue'
 import ErrorPanel from '../../components/ErrorPanel.vue'
 import { usePolling } from '../../composables/usePolling'
@@ -12,13 +13,16 @@ import { robotDisplayName, robotOptionLabel } from '../robots/robotStatus'
 import {
   ACTION_LABELS,
   OFFERED_MISSION_TYPES,
+  actionsFor,
   PRIORITIES,
   fieldLabel,
   fromServerErrors,
   moveStep,
   newDraft,
   newStep,
+  nodeLabel,
   stepFieldKey,
+  stepsForType,
   toCreateRequest,
   validateDraft,
   type FieldErrors,
@@ -48,6 +52,39 @@ const errorList = computed(() =>
 const robotList = usePolling((signal) => listRobots(signal))
 const robots = computed(() => robotList.data.value ?? [])
 const selectedRobot = computed(() => robots.value.find((r) => r.id === draft.robotId) ?? null)
+
+// Node picker: the configured map nodes, loaded once (no polling). No free-text fallback.
+const nodes = ref<NodeOption[]>([])
+const nodesState = ref<'loading' | 'error' | 'ready'>('loading')
+let nodesAbort: AbortController | null = null
+
+async function loadNodes() {
+  nodesAbort?.abort()
+  nodesAbort = new AbortController()
+  nodesState.value = 'loading'
+  try {
+    nodes.value = await listNodes(nodesAbort.signal)
+    nodesState.value = 'ready'
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    nodesState.value = 'error'
+  }
+}
+
+onMounted(loadNodes)
+onUnmounted(() => nodesAbort?.abort())
+
+const nodesUsable = computed(() => nodesState.value === 'ready' && nodes.value.length > 0)
+const nodePlaceholder = computed(() => (nodesState.value === 'loading' ? 'Loading nodes…' : 'Choose node'))
+
+// A MOVE only waits at each node: switching to it sets every action to Wait.
+watch(
+  () => draft.missionType,
+  (type) => {
+    draft.steps = stepsForType(draft.steps, type)
+  },
+)
+const stepActions = computed(() => actionsFor(draft.missionType))
 
 // Server errors refer to the draft as it was sent; any edit makes them stale.
 watch(
@@ -84,7 +121,7 @@ function focusField(key: string) {
 
 // ---- Steps -------------------------------------------------------------
 async function addStep() {
-  const step = newStep()
+  const step = newStep(draft.missionType)
   draft.steps.push(step)
   await nextTick()
   document.getElementById(`step-${step.key}-nodeCode`)?.focus()
@@ -112,7 +149,9 @@ async function move(index: number, delta: -1 | 1) {
 const priorityLabel = computed(
   () => PRIORITIES.find((p) => p.value === draft.priority)?.label ?? String(draft.priority),
 )
-const route = computed(() => draft.steps.map((s) => s.nodeCode.trim() || '?').join(' → '))
+const route = computed(() =>
+  draft.steps.map((s) => (s.nodeCode ? nodeLabel(s.nodeCode, nodes.value) : '?')).join(' → '),
+)
 
 // ---- Submit ------------------------------------------------------------
 async function submit() {
@@ -195,7 +234,7 @@ function discard() {
                 v-model="draft.missionType"
                 class="control"
                 :aria-invalid="!!errorFor('missionType')"
-                :aria-describedby="describedBy('missionType')"
+                :aria-describedby="describedBy('missionType', 'field-missionType-hint')"
               >
                 <option
                   v-for="type in OFFERED_MISSION_TYPES"
@@ -205,6 +244,17 @@ function discard() {
                   {{ type }}
                 </option>
               </select>
+              <p
+                id="field-missionType-hint"
+                class="field__hint"
+              >
+                <template v-if="draft.missionType === 'MOVE'">
+                  The robot drives to each node and waits there.
+                </template>
+                <template v-else>
+                  Step 1 must be the node where the rack stands (action Load).
+                </template>
+              </p>
               <p
                 v-if="errorFor('missionType')"
                 id="field-missionType-error"
@@ -343,6 +393,30 @@ function discard() {
               {{ errorFor('steps') }}
             </p>
             <div
+              v-if="nodesState !== 'ready' || nodes.length === 0"
+              id="nodes-status"
+              class="nodes-status"
+              :class="{ 'nodes-status--error': nodesState === 'error' }"
+              role="status"
+            >
+              <template v-if="nodesState === 'loading'">
+                Loading nodes…
+              </template>
+              <template v-else-if="nodesState === 'error'">
+                <span>The node list could not be loaded.</span>
+                <button
+                  type="button"
+                  class="btn btn--small"
+                  @click="loadNodes"
+                >
+                  Retry
+                </button>
+              </template>
+              <template v-else>
+                No nodes are configured. Ask the administrator.
+              </template>
+            </div>
+            <div
               class="steps-head"
               aria-hidden="true"
             >
@@ -365,17 +439,29 @@ function discard() {
                     class="sr-only"
                     :for="`step-${step.key}-nodeCode`"
                   >Step {{ index + 1 }} node</label>
-                  <input
+                  <select
                     :id="`step-${step.key}-nodeCode`"
                     v-model="step.nodeCode"
                     class="control"
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder="Enter node…"
+                    :class="{ 'control--placeholder': step.nodeCode === '' }"
+                    :disabled="!nodesUsable"
                     :aria-invalid="!!errorFor(stepFieldKey(index, 'nodeCode'))"
-                    :aria-describedby="describedBy(stepFieldKey(index, 'nodeCode'))"
+                    :aria-describedby="describedBy(stepFieldKey(index, 'nodeCode'), nodesUsable ? undefined : 'nodes-status')"
                   >
+                    <option
+                      value=""
+                      disabled
+                    >
+                      {{ nodePlaceholder }}
+                    </option>
+                    <option
+                      v-for="node in nodes"
+                      :key="node.code"
+                      :value="node.code"
+                    >
+                      {{ node.label }}
+                    </option>
+                  </select>
                   <p
                     v-if="errorFor(stepFieldKey(index, 'nodeCode'))"
                     :id="`step-${step.key}-nodeCode-error`"
@@ -404,7 +490,7 @@ function discard() {
                       Choose action
                     </option>
                     <option
-                      v-for="action in STEP_ACTIONS"
+                      v-for="action in stepActions"
                       :key="action"
                       :value="action"
                     >
@@ -608,12 +694,32 @@ function discard() {
   gap: 20px var(--space-lg);
 }
 
+.control:disabled {
+  background-color: var(--color-panel);
+  cursor: not-allowed;
+}
+
 .control--placeholder {
   color: var(--color-text-muted);
   font-style: italic;
 }
 
 /* ---- Steps ------------------------------------------------------------ */
+.nodes-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-md);
+  font: var(--text-hint);
+  color: var(--color-text-muted);
+}
+
+.nodes-status--error {
+  font: var(--text-error);
+  color: var(--color-danger);
+}
+
 .steps-error {
   margin-bottom: var(--space-md);
 }

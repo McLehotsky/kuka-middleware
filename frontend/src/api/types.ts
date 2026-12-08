@@ -1,7 +1,8 @@
 // DTOs of the middleware REST API (system-definition §8, "Mission DTOs" and "Robot DTOs").
 // Enum values are exact and case-sensitive. Missing optional values are null.
 
-export type MissionType = 'RACK_MOVE' | 'ROLLER_MOVE'
+/** MOVE: the robot only drives to each node and waits there (every step action is Wait). */
+export type MissionType = 'RACK_MOVE' | 'ROLLER_MOVE' | 'MOVE'
 
 export const STEP_ACTIONS = ['Load', 'Unload', 'Wait'] as const
 export type StepAction = (typeof STEP_ACTIONS)[number]
@@ -96,4 +97,14 @@ export interface RobotSummary {
   currentMission: RobotMissionRef | null
   lastSeenAt: IsoDateTime | null
   updatedAt: IsoDateTime
+}
+
+// ---- Node DTOs ------------------------------------------------------------
+
+/** GET /api/nodes, in configuration order. */
+export interface NodeOption {
+  /** Full KUKA node code, e.g. `Labak-CHTN-27`. */
+  code: string
+  /** Map label, e.g. `27`. */
+  label: string
 }
